@@ -1,0 +1,61 @@
+id: email-triage-env
+name: Email Triage RL Environment
+description: >
+  A real-world reinforcement learning environment where an agent performs
+  email triage by classifying emails, assigning priority, and selecting actions.
+
+version: 1.0.0
+
+entry_point: my_env.server.app:app
+
+action_space:
+  type: object
+  properties:
+    label:
+      type: string
+      enum: [SPAM, NORMAL, IMPORTANT, URGENT]
+    priority:
+      type: integer
+      minimum: 1
+      maximum: 5
+    action_type:
+      type: string
+      enum: [reply, escalate, ignore]
+
+observation_space:
+  type: object
+  properties:
+    email_text:
+      type: string
+    reward:
+      type: number
+    done:
+      type: boolean
+    metadata:
+      type: object
+
+tasks:
+  - name: easy_classification
+    description: Predict correct label
+    reward_range: [0.0, 0.4]
+
+  - name: medium_priority
+    description: Assign correct priority
+    reward_range: [0.0, 0.2]
+
+  - name: hard_action
+    description: Select correct action
+    reward_range: [0.0, 0.4]
+
+reward:
+  type: continuous
+  range: [-1, 1]
+  description: >
+    Reward combines classification accuracy, priority alignment,
+    action correctness, and business impact penalties. Final reward
+    is normalized using tanh.
+
+metadata:
+  author: Deepti Nikumbh
+  domain: reinforcement-learning, email-automation
+

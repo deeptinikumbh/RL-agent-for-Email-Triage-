@@ -55,7 +55,7 @@ from openenv.core.env_server.interfaces import Environment
 from openenv.core.env_server.types import State
 
 try:
-    from ..models import EmailAction, EmailObservation
+    from my_env.models import EmailAction, EmailObservation
 except ImportError:
     from models import EmailAction, EmailObservation
 
@@ -67,7 +67,6 @@ class EmailTriageEnvironment(Environment):
     def __init__(self):
         self._state = State(episode_id=str(uuid4()), step_count=0)
 
-        # 📩 Dataset
         self._emails = [
             ("Meeting at 5pm", "NORMAL", 2, "reply"),
             ("URGENT: server down", "URGENT", 5, "escalate"),
@@ -81,12 +80,15 @@ class EmailTriageEnvironment(Environment):
         self._correct_label = None
         self._correct_priority = None
         self._correct_action = None
+        self._task_type = "easy"
 
     # =========================
     # 🔄 RESET
     # =========================
-    def reset(self) -> EmailObservation:
+    def reset(self, task: str = "easy") -> EmailObservation:
         self._state = State(episode_id=str(uuid4()), step_count=0)
+
+        self._task_type = task
 
         (
             self._current_email,
@@ -95,100 +97,85 @@ class EmailTriageEnvironment(Environment):
             self._correct_action,
         ) = random.choice(self._emails)
 
-        print("RESET:", self._current_email,
-              self._correct_label,
-              self._correct_priority,
-              self._correct_action)
+        print(f"RESET [{task}]:", self._current_email)
 
         return EmailObservation(
             email_text=self._current_email,
             reward=0.0,
             done=False,
-            metadata={"task": "classify + priority + action"}
+            metadata={"task": task}
         )
 
     # =========================
-    # 🧠 REWARD FUNCTION (FIXED)
+    # 🧠 EASY REWARD
     # =========================
-    def compute_reward(self, action):
-        breakdown = {}
+    def _easy_reward(self, action):
+        correct = action.label == self._correct_label
+        reward = 1.0 if correct else -1.0
+        return reward, {"task": "easy", "correct": correct}
 
-        # 🔹 Classification
+    # =========================
+    # 🧠 MEDIUM REWARD
+    # =========================
+    def _medium_reward(self, action):
+        cls_correct = action.label == self._correct_label
+        priority_diff = abs(action.priority - self._correct_priority)
+
+        p_score = max(0, 1 - priority_diff / 4)
+
+        reward = (0.6 if cls_correct else -0.6) + 0.4 * p_score
+
+        return round(reward, 3), {
+            "task": "medium",
+            "classification": cls_correct,
+            "priority_score": round(p_score, 3)
+        }
+
+    # =========================
+    # 🧠 HARD REWARD (your logic)
+    # =========================
+    def _hard_reward(self, action):
+
         cls_correct = action.label == self._correct_label
         cls_score = 0.4 if cls_correct else 0.0
-        breakdown["classification"] = cls_score
 
-        # 🔹 Priority (reduced weight)
-        if action.priority is not None:
-            diff = abs(action.priority - self._correct_priority)
-            p_score = max(0.0, 0.2 * (1 - diff / 4))  # reduced from 0.3
-        else:
-            p_score = 0.0
+        diff = abs(action.priority - self._correct_priority)
+        p_score = max(0.0, 0.2 * (1 - diff / 4))
 
-        breakdown["priority"] = round(p_score, 3)
-
-        # 🔹 Action
         action_correct = action.action_type == self._correct_action
-        a_score = 0.4 if action_correct else 0.0  # increased importance
-        breakdown["action"] = a_score
+        a_score = 0.4 if action_correct else 0.0
 
-        # =========================
-        # 🔥 STRONG PENALTIES
-        # =========================
         penalty = 0.0
 
-        # ❌ Wrong classification
         if not cls_correct:
             penalty -= 0.4
 
-        # ❌ Wrong action
         if not action_correct:
             penalty -= 0.4
 
-        # ❌ Bad priority (large mismatch)
-        if action.priority is not None and abs(action.priority - self._correct_priority) >= 2:
+        if diff >= 2:
             penalty -= 0.3
 
-        # 🚨 Critical failure (everything wrong)
         if not cls_correct and not action_correct:
             penalty -= 0.6
 
-        # 🚨 URGENT but not escalated
         if self._correct_label == "URGENT" and action.action_type != "escalate":
             penalty -= 0.5
 
-        # 🚫 Escalating SPAM
         if self._correct_label == "SPAM" and action.action_type == "escalate":
             penalty -= 0.3
 
-        breakdown["penalty"] = penalty
-
-        # =========================
-        # 🎯 BONUS (strict given)
-        # =========================
         bonus = 0.0
-        if (
-            cls_correct and
-            action_correct and
-            action.priority == self._correct_priority
-        ):
-            bonus += 0.3  # increased
+        if cls_correct and action_correct and action.priority == self._correct_priority:
+            bonus += 0.3
 
-        breakdown["bonus"] = bonus
-
-        # =========================
-        # 📊 RAW SCORE
-        # =========================
         raw_score = cls_score + p_score + a_score + bonus + penalty
-        breakdown["raw_score"] = round(raw_score, 3)
+        reward = math.tanh(raw_score * 1.8)
 
-        # =========================
-        # 🔄 TANH NORMALIZATION
-        # =========================
-        reward = math.tanh(raw_score * 1.8)  # stronger scaling
-        breakdown["final_reward"] = round(reward, 3)
-
-        return round(reward, 3), breakdown
+        return round(reward, 3), {
+            "task": "hard",
+            "raw_score": round(raw_score, 3)
+        }
 
     # =========================
     # ⚡ STEP
@@ -202,16 +189,23 @@ class EmailTriageEnvironment(Environment):
                 email_text="No email loaded. Call /reset first.",
                 reward=0.0,
                 done=True,
-                metadata={"error": "reset_not_called"}
             )
 
-        reward, breakdown = self.compute_reward(action)
+        if self._task_type == "easy":
+            reward, breakdown = self._easy_reward(action)
+
+        elif self._task_type == "medium":
+            reward, breakdown = self._medium_reward(action)
+
+        else:
+            reward, breakdown = self._hard_reward(action)
 
         return EmailObservation(
             email_text=self._current_email,
             reward=reward,
             done=True,
             metadata={
+                "task": self._task_type,
                 "correct_label": self._correct_label,
                 "correct_priority": self._correct_priority,
                 "correct_action": self._correct_action,
@@ -219,9 +213,6 @@ class EmailTriageEnvironment(Environment):
             },
         )
 
-    # =========================
-    # 📍 STATE
-    # =========================
     @property
     def state(self) -> State:
         return self._state

@@ -10,158 +10,108 @@ Meets ALL hackathon requirements:
 
 import asyncio
 import os
-from typing import List, Optional
-
+from typing import List
 from openai import OpenAI
 
-from my_env import EmailAction, EmailTriageEnv
+from my_env.client import EmailTriageEnv, EmailAction
 
+API_KEY = os.getenv("OPENAI_API_KEY")
+BASE_URL = os.getenv("API_BASE_URL")
+MODEL = os.getenv("MODEL_NAME")
 
-# =========================
-# ENV VARIABLES (MANDATORY)
-# =========================
-API_BASE_URL = os.getenv("API_BASE_URL", "https://router.huggingface.co/v1")
-MODEL_NAME = os.getenv("MODEL_NAME", "Qwen/Qwen2.5-72B-Instruct")
-API_KEY = os.getenv("HF_TOKEN") or os.getenv("OPENAI_API_KEY")
+client = OpenAI(api_key=API_KEY, base_url=BASE_URL)
 
-BASE_URL = os.getenv("ENV_BASE_URL", "http://localhost:8000")
+TASKS = ["easy", "medium", "hard"]
 
-MAX_STEPS = 1  # one-step env
-EPISODES_PER_TASK = 5
-TEMPERATURE = 0.3
-
-
-# =========================
-# LOGGING (STRICT FORMAT)
-# =========================
-def log_start(task: str, env: str, model: str):
-    print(f"[START] task={task} env={env} model={model}", flush=True)
-
-
-def log_step(step: int, action: str, reward: float, done: bool, error: Optional[str]):
-    error_val = error if error else "null"
-    print(
-        f"[STEP] step={step} action={action} reward={reward:.2f} done={str(done).lower()} error={error_val}",
-        flush=True,
-    )
-
-
-def log_end(success: bool, steps: int, rewards: List[float]):
-    rewards_str = ",".join(f"{r:.2f}" for r in rewards)
-    print(
-        f"[END] success={str(success).lower()} steps={steps} rewards={rewards_str}",
-        flush=True,
-    )
-
-
-# =========================
-# PROMPTING
-# =========================
 SYSTEM_PROMPT = """
-You are an AI email triage assistant.
+You are an email triage assistant.
 
-Given an email, you must output:
-label|priority|action
+Output STRICT format:
+LABEL|PRIORITY|ACTION
 
 Rules:
-- label: SPAM, NORMAL, IMPORTANT, URGENT
-- priority: integer 1 to 5
-- action: reply, escalate, ignore
+SPAM → 1 → ignore
+URGENT → 5 → escalate
+IMPORTANT → 4 → reply
+NORMAL → 3 → reply
 
-Output format ONLY:
-LABEL|PRIORITY|ACTION
+Only output ONE action.
 """
 
-def get_action_from_llm(client: OpenAI, email_text: str):
+
+def log_start(task):
+    print(f"[START] task={task} env=email_triage model={MODEL}", flush=True)
+
+
+def log_step(step, action, reward, done):
+    print(
+        f"[STEP] step={step} action={action} reward={reward:.2f} done={str(done).lower()} error=null",
+        flush=True,
+    )
+
+
+def log_end(success, steps, rewards):
+    r = ",".join(f"{x:.2f}" for x in rewards)
+    print(f"[END] success={str(success).lower()} steps={steps} rewards={r}", flush=True)
+
+
+def get_action(email):
+    response = client.chat.completions.create(
+        model=MODEL,
+        temperature=0,
+        messages=[
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": email},
+        ],
+    )
+
+    text = response.choices[0].message.content.strip()
+
     try:
-        response = client.chat.completions.create(
-            model=MODEL_NAME,
-            messages=[
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": email_text},
-            ],
-            temperature=TEMPERATURE,
-        )
-
-        output = response.choices[0].message.content.strip()
-
-        # parse safely
-        parts = output.split("|")
-        if len(parts) != 3:
-            raise ValueError("Invalid format")
-
-        label = parts[0].strip().upper()
-        priority = int(parts[1].strip())
-        action = parts[2].strip().lower()
-
-        return label, priority, action
-
-    except Exception as e:
-        # fallback (important for robustness)
+        label, priority, action = text.split("|")
+        return label.strip(), int(priority), action.strip()
+    except:
         return "NORMAL", 3, "reply"
 
 
-# =========================
-# TASK RUNNER
-# =========================
-async def run_task(task_name: str):
-    client = OpenAI(base_url=API_BASE_URL, api_key=API_KEY)
+async def run_task(task):
 
-    rewards_all = []
-    total_steps = 0
+    rewards: List[float] = []
+    steps = 0
 
-    log_start(task=task_name, env="email_triage", model=MODEL_NAME)
+    log_start(task)
 
-    async with EmailTriageEnv(base_url=BASE_URL) as env:
+    async with EmailTriageEnv(base_url="http://localhost:8000") as env:
 
-        for episode in range(EPISODES_PER_TASK):
+        for i in range(5):
+            result = await env.reset(task=task)
+            email = result.observation.email_text
 
-            try:
-                result = await env.reset()
+            label, priority, action = get_action(email)
 
-                email_text = result.observation.email_text
+            action_obj = EmailAction(
+                label=label,
+                priority=priority,
+                action_type=action
+            )
 
-                label, priority, action_type = get_action_from_llm(client, email_text)
+            result = await env.step(action_obj)
 
-                action = EmailAction(
-                    label=label,
-                    priority=priority,
-                    action_type=action_type,
-                )
+            reward = result.reward
+            done = result.done
 
-                result = await env.step(action)
+            rewards.append(reward)
+            steps += 1
 
-                reward = result.reward or 0.0
-                done = result.done
+            log_step(steps, f"{label},{priority},{action}", reward, done)
 
-                action_str = f"{label},{priority},{action_type}"
+    success = sum(r > 0 for r in rewards) >= 4
 
-                log_step(
-                    step=1,
-                    action=action_str,
-                    reward=reward,
-                    done=done,
-                    error=None,
-                )
-
-                rewards_all.append(reward)
-                total_steps += 1
-
-            except Exception as e:
-                log_step(1, "error", 0.0, True, str(e))
-
-    success = sum(rewards_all) / len(rewards_all) > 0.6
-
-    log_end(success=success, steps=total_steps, rewards=rewards_all)
+    log_end(success, steps, rewards)
 
 
-# =========================
-# MAIN (RUN ALL TASKS)
-# =========================
 async def main():
-    tasks = ["easy", "medium", "hard"]
-
-    for task in tasks:
+    for task in TASKS:
         await run_task(task)
 
 

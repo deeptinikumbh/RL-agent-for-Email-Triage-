@@ -1,23 +1,35 @@
+# -------------------------------
+# 🧱 Base Image
+# -------------------------------
 FROM python:3.10-slim
 
+# -------------------------------
+# 📁 Set Working Directory
+# -------------------------------
 WORKDIR /app
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y \
-    build-essential \
-    && rm -rf /var/lib/apt/lists/*
+# -------------------------------
+# 📦 Copy Project Files
+# -------------------------------
+COPY . /app
 
-# Copy files
-COPY . .
-
-# Install Python dependencies
-RUN pip install --no-cache-dir \
+# -------------------------------
+# ⚙️ Install Dependencies
+# -------------------------------
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir \
     fastapi \
     uvicorn \
-    openenv
+    pydantic \
+    openenv-core \
+    openai
 
-# Expose port
-EXPOSE 8000
+# -------------------------------
+# 🌐 Expose Port (HF uses 7860)
+# -------------------------------
+EXPOSE 7860
 
-# Run server
-CMD ["uvicorn", "my_env.server.app:app", "--host", "0.0.0.0", "--port", "8000"]
+# -------------------------------
+# 🚀 Start Server
+# -------------------------------
+CMD ["python", "-m", "server.app"]

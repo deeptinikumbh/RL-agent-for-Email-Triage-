@@ -6,8 +6,13 @@ description: >
 
 version: 1.0.0
 
-entry_point: my_env.server.app:app
+# ✅ FIXED
+entrypoint: server.app:app
 
+# ✅ REQUIRED
+environment: server.my_env_environment:EmailTriageEnvironment
+
+# ✅ ACTION SPACE
 action_space:
   type: object
   properties:
@@ -22,6 +27,7 @@ action_space:
       type: string
       enum: [reply, escalate, ignore]
 
+# ✅ OBSERVATION SPACE
 observation_space:
   type: object
   properties:
@@ -34,6 +40,7 @@ observation_space:
     metadata:
       type: object
 
+# ✅ TASKS (GOOD DESIGN 👍)
 tasks:
   - name: easy_classification
     description: Predict correct label
@@ -47,6 +54,7 @@ tasks:
     description: Select correct action
     reward_range: [0.0, 0.4]
 
+# ✅ REWARD
 reward:
   type: continuous
   range: [-1, 1]
@@ -55,7 +63,7 @@ reward:
     action correctness, and business impact penalties. Final reward
     is normalized using tanh.
 
+# ✅ METADATA
 metadata:
-  author: Deepti Nikumbh
+  author: Deepti Nikumbh, Krupa Chotai , Jay Chheda
   domain: reinforcement-learning, email-automation
-

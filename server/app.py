@@ -29,10 +29,10 @@ except Exception as e:  # pragma: no cover
     ) from e
 
 try:
-    from ..models import EmailAction, EmailObservation
-    from .my_env_environment import EmailTriageEnvironment
+    from my_env.models import EmailAction, EmailObservation
+    from my_env_environment import EmailTriageEnvironment
 except ModuleNotFoundError:
-    from models import EmailAction, EmailObservation
+    from my_env.models import EmailAction, EmailObservation
     from server.my_env_environment import EmailTriageEnvironment
 
 
@@ -45,25 +45,12 @@ app = create_app(
     max_concurrent_envs=5,  # allow multiple users/agents
 )
 
-
-def main(host: str = "0.0.0.0", port: int = 8000):
-    """
-    Entry point for running server directly.
-
-    Example:
-        python -m server.app
-        python -m server.app --port 8001
-    """
+# ✅ Required main function
+def main(host: str = "0.0.0.0", port: int = 7860):
     import uvicorn
-
     uvicorn.run(app, host=host, port=port)
 
 
+# ✅ Required for OpenEnv validation
 if __name__ == "__main__":
-    import argparse
-
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--port", type=int, default=8000)
-
-    args = parser.parse_args()
-    main(port=args.port)
+    main()

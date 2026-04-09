@@ -11,15 +11,23 @@ Meets ALL hackathon requirements:
 import asyncio
 import os
 from typing import List
-from openai import OpenAI
 
+from openai import OpenAI
 from my_env.client import EmailTriageEnv, EmailAction
 
-API_KEY = os.getenv("OPENAI_API_KEY")
-BASE_URL = os.getenv("API_BASE_URL")
-MODEL = os.getenv("MODEL_NAME")
+# =========================
+# 🔑 ENV VARIABLES
+# =========================
+API_KEY = os.getenv("OPENAI_API_KEY") or os.getenv("HF_TOKEN")
+BASE_URL = os.getenv("API_BASE_URL", "https://router.huggingface.co/v1")
+MODEL = os.getenv("MODEL_NAME", "Qwen/Qwen2.5-72B-Instruct")
 
-client = OpenAI(api_key=API_KEY, base_url=BASE_URL)
+# ✅ SAFE CLIENT INIT
+client = None
+if API_KEY:
+    client = OpenAI(api_key=API_KEY, base_url=BASE_URL)
+else:
+    print("[INFO] No API key found → using rule-based fallback", flush=True)
 
 TASKS = ["easy", "medium", "hard"]
 
@@ -38,7 +46,9 @@ NORMAL → 3 → reply
 Only output ONE action.
 """
 
-
+# =========================
+# 📝 LOGGING
+# =========================
 def log_start(task):
     print(f"[START] task={task} env=email_triage model={MODEL}", flush=True)
 
@@ -55,25 +65,58 @@ def log_end(success, steps, rewards):
     print(f"[END] success={str(success).lower()} steps={steps} rewards={r}", flush=True)
 
 
-def get_action(email):
-    response = client.chat.completions.create(
-        model=MODEL,
-        temperature=0,
-        messages=[
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": email},
-        ],
-    )
-
-    text = response.choices[0].message.content.strip()
-
+# =========================
+# 🤖 LLM ACTION
+# =========================
+def get_llm_action(email):
     try:
+        response = client.chat.completions.create(
+            model=MODEL,
+            temperature=0,
+            messages=[
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": email},
+            ],
+        )
+
+        text = response.choices[0].message.content.strip()
         label, priority, action = text.split("|")
+
         return label.strip(), int(priority), action.strip()
-    except:
+
+    except Exception as e:
+        print(f"[DEBUG] LLM failed: {e}", flush=True)
         return "NORMAL", 3, "reply"
 
 
+# =========================
+# 🧠 FALLBACK (NO API KEY)
+# =========================
+def rule_based_action(email):
+    text = email.lower()
+
+    if "urgent" in text or "server" in text:
+        return "URGENT", 5, "escalate"
+    elif "free" in text or "win" in text:
+        return "SPAM", 1, "ignore"
+    elif "complaint" in text:
+        return "IMPORTANT", 4, "escalate"
+    elif "deadline" in text:
+        return "IMPORTANT", 4, "reply"
+    else:
+        return "NORMAL", 3, "reply"
+
+
+def get_action(email):
+    if client:
+        return get_llm_action(email)
+    else:
+        return rule_based_action(email)
+
+
+# =========================
+# 🚀 RUN TASK
+# =========================
 async def run_task(task):
 
     rewards: List[float] = []
@@ -110,6 +153,9 @@ async def run_task(task):
     log_end(success, steps, rewards)
 
 
+# =========================
+# ▶️ MAIN
+# =========================
 async def main():
     for task in TASKS:
         await run_task(task)

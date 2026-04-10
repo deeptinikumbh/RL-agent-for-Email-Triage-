@@ -150,7 +150,7 @@ async def run_task(task):
 
                     result = await env.step(action_obj)
 
-                    reward = result.reward or 0.0
+                    reward = result.reward if result.reward is not None else 0.01
                     done = result.done
 
                     rewards.append(reward)
@@ -160,7 +160,7 @@ async def run_task(task):
 
                 except Exception as step_error:
                     print(f"[STEP] step={steps+1} action=error reward=0.00 done=true error={step_error}", flush=True)
-                    rewards.append(0.0)
+                    rewards.append(0.01)
                     steps += 1
 
     except Exception as e:

@@ -112,6 +112,8 @@ class EmailTriageEnvironment(Environment):
     def _easy_reward(self, action):
         correct = action.label == self._correct_label
         reward = 1.0 if correct else -1.0
+        reward = (reward + 1) / 2
+        reward = max(0.01, min(0.99, reward))
         return reward, {"task": "easy", "correct": correct}
 
     # =========================
@@ -124,6 +126,8 @@ class EmailTriageEnvironment(Environment):
         p_score = max(0, 1 - priority_diff / 4)
 
         reward = (0.6 if cls_correct else -0.6) + 0.4 * p_score
+        reward = (reward + 1) / 2
+        reward = max(0.01, min(0.99, reward))
 
         return round(reward, 3), {
             "task": "medium",
@@ -171,6 +175,8 @@ class EmailTriageEnvironment(Environment):
 
         raw_score = cls_score + p_score + a_score + bonus + penalty
         reward = math.tanh(raw_score * 1.8)
+        reward = (reward + 1) / 2
+        reward = max(0.01, min(0.99, reward))
 
         return round(reward, 3), {
             "task": "hard",

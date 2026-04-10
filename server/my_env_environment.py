@@ -101,7 +101,7 @@ class EmailTriageEnvironment(Environment):
 
         return EmailObservation(
             email_text=self._current_email,
-            reward=0.0,
+            reward=0.01,
             done=False,
             metadata={"task": task}
         )
@@ -111,9 +111,9 @@ class EmailTriageEnvironment(Environment):
     # =========================
     def _easy_reward(self, action):
         correct = action.label == self._correct_label
-        reward = 1.0 if correct else -1.0
-        reward = (reward + 1) / 2
-        reward = max(0.01, min(0.99, reward))
+        reward = 0.9 if correct else 0.01
+        #reward = (reward + 1) / 2
+        #reward = max(0.01, min(0.99, reward))
         return reward, {"task": "easy", "correct": correct}
 
     # =========================
@@ -141,15 +141,15 @@ class EmailTriageEnvironment(Environment):
     def _hard_reward(self, action):
 
         cls_correct = action.label == self._correct_label
-        cls_score = 0.4 if cls_correct else 0.0
+        cls_score = 0.4 if cls_correct else 0.01
 
         diff = abs(action.priority - self._correct_priority)
-        p_score = max(0.0, 0.2 * (1 - diff / 4))
+        p_score = max(0.01, 0.2 * (1 - diff / 4))
 
         action_correct = action.action_type == self._correct_action
-        a_score = 0.4 if action_correct else 0.0
+        a_score = 0.4 if action_correct else 0.01
 
-        penalty = 0.0
+        penalty = 0.01
 
         if not cls_correct:
             penalty -= 0.4
@@ -169,7 +169,7 @@ class EmailTriageEnvironment(Environment):
         if self._correct_label == "SPAM" and action.action_type == "escalate":
             penalty -= 0.3
 
-        bonus = 0.0
+        bonus = 0.01
         if cls_correct and action_correct and action.priority == self._correct_priority:
             bonus += 0.3
 
@@ -193,7 +193,7 @@ class EmailTriageEnvironment(Environment):
         if self._current_email is None:
             return EmailObservation(
                 email_text="No email loaded. Call /reset first.",
-                reward=0.0,
+                reward=0.01,
                 done=True,
             )
 

@@ -158,9 +158,21 @@ async def run_task(task):
 
                     log_step(steps, f"{label},{priority},{action}", reward, done)
 
+
                 except Exception as step_error:
-                    print(f"[STEP] step={steps+1} action=error reward=0.00 done=true error={step_error}", flush=True)
-                    rewards.append(0.01)
+
+                    safe_reward = 0.01
+
+                    print(
+
+                        f"[STEP] step={steps + 1} action=error reward={safe_reward:.2f} done=true error={step_error}",
+
+                        flush=True
+
+                    )
+
+                    rewards.append(safe_reward)
+
                     steps += 1
 
     except Exception as e:

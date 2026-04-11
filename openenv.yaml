@@ -3,7 +3,6 @@ name: Email Triage RL Environment
 description: >
   A real-world reinforcement learning environment where an agent performs
   email triage by classifying emails, assigning priority, and selecting actions.
-
 version: 1.0.0
 
 # ✅ FIXED
@@ -44,25 +43,24 @@ observation_space:
 tasks:
   - name: easy_classification
     description: Predict correct label
-    reward_range: [0.0, 0.4]
+    reward_range: [0.01, 0.4]
 
   - name: medium_priority
     description: Assign correct priority
-    reward_range: [0.0, 0.2]
+    reward_range: [0.01, 0.2]
 
   - name: hard_action
     description: Select correct action
-    reward_range: [0.0, 0.4]
+    reward_range: [0.01, 0.4]
 
 # ✅ REWARD
 reward:
   type: continuous
-  range: [-1, 1]
+  range: [0.05, 0.98]
   description: >
     Reward combines classification accuracy, priority alignment,
     action correctness, and business impact penalties. Final reward
     is normalized using tanh.
-
 # ✅ METADATA
 metadata:
   author: Deepti Nikumbh, Krupa Chotai , Jay Chheda

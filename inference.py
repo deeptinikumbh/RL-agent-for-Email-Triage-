@@ -46,20 +46,17 @@ else:
 # =========================
 SYSTEM_PROMPT = """
 You are an email triage assistant.
-
 Output STRICT format:
 LABEL|PRIORITY|ACTION
-
 Rules:
 SPAM → 1 → ignore
 URGENT → 5 → escalate
 IMPORTANT → 4 → reply
 NORMAL → 3 → reply
-
 Only output ONE action.
 """
 
-TASKS = ["easy", "medium", "hard"]
+TASKS = ["easy_classification", "medium_priority", "hard_action"]
 
 # =========================
 # 🪵 LOGGING
@@ -69,12 +66,12 @@ def log_start(task):
 
 def log_step(step, action, reward, done):
     print(
-        f"[STEP] step={step} action={action} reward={reward:.2f} done={str(done).lower()} error=null",
+        f"[STEP] step={step} action={action} reward={reward:.4f} done={str(done).lower()} error=null",
         flush=True,
     )
 
 def log_end(success, steps, rewards):
-    r = ",".join(f"{x:.2f}" for x in rewards)
+    r = ",".join(f"{x:.4f}" for x in rewards)
     print(f"[END] success={str(success).lower()} steps={steps} rewards={r}", flush=True)
 
 # =========================
@@ -150,8 +147,10 @@ async def run_task(task):
 
                     result = await env.step(action_obj)
 
-                    reward = result.reward if result.reward is not None else 0.01
+                    reward = result.reward if result.reward is not None else 0.05
+                    reward = max(0.05, min(0.95, float(reward)))
                     done = result.done
+
 
                     rewards.append(reward)
                     steps += 1
@@ -161,11 +160,11 @@ async def run_task(task):
 
                 except Exception as step_error:
 
-                    safe_reward = 0.01
+                    safe_reward = 0.05
 
                     print(
 
-                        f"[STEP] step={steps + 1} action=error reward={safe_reward:.2f} done=true error={step_error}",
+                        f"[STEP] step={steps + 1} action=error reward={safe_reward:.4f} done=true error={step_error}",
 
                         flush=True
 

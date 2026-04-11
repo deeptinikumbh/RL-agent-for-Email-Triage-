@@ -25,12 +25,10 @@ class EmailTriageEnv(
 ):
     """
     Client for the Email Triage Environment.
-
     Supports multi-task interaction:
     - classification
     - priority prediction
     - action decision
-
     Example:
         >>> with EmailTriageEnv(base_url="http://localhost:8000").sync() as client:
         ...     result = client.reset()
@@ -49,10 +47,8 @@ class EmailTriageEnv(
     def _step_payload(self, action: EmailAction) -> Dict:
         """
         Convert EmailAction → JSON payload for API.
-
         Args:
             action: EmailAction instance
-
         Returns:
             Dictionary for JSON encoding
         """
@@ -65,10 +61,8 @@ class EmailTriageEnv(
     def _parse_result(self, payload: Dict) -> StepResult[EmailObservation]:
         """
         Parse server response → StepResult.
-
         Args:
             payload: JSON response from server
-
         Returns:
             StepResult with EmailObservation
         """
@@ -77,24 +71,22 @@ class EmailTriageEnv(
         observation = EmailObservation(
             email_text=obs_data.get("email_text", ""),
             task_type=obs_data.get("task_type", ""),
-            reward=payload.get("reward", 0.0),
+            reward=payload.get("reward", 0.05),
             done=payload.get("done", False),
             metadata=obs_data.get("metadata", {}),
         )
 
         return StepResult(
             observation=observation,
-            reward=payload.get("reward", 0.0),
+            reward=payload.get("reward", 0.05),
             done=payload.get("done", False),
         )
 
     def _parse_state(self, payload: Dict) -> State:
         """
         Parse server state response.
-
         Args:
             payload: JSON response
-
         Returns:
             State object
         """

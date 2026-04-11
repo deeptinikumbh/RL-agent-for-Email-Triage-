@@ -4,43 +4,10 @@
 # This source code is licensed under the BSD-style license found in the
 # LICENSE file in the root directory of this source tree.
 
-"""
-Email Triage Environment Implementation.
-
-This environment simulates an email classification system where the agent
-must classify emails into categories like SPAM, URGENT, NORMAL, IMPORTANT.
-"""
-
 # Copyright (c) Meta Platforms, Inc. and affiliates.
-# All rights reserved.
-
-"""
-Email Triage Environment Implementation (Advanced Version).
-
-This environment simulates a real-world email triage system with:
-- Multi-task learning (classification, priority, action)
-- Partial reward scoring (0.0 to 1.0)
-- Realistic business logic
-"""
-
-# Copyright (c) Meta Platforms, Inc. and affiliates.
-
-"""
-Email Triage Environment Implementation (FINAL VERSION).
-
-Supports:
-✔ Classification (label)
-✔ Priority prediction
-✔ Action selection
-✔ Business-aware reward
-✔ Smooth tanh reward scaling
-"""
-
-# Copyright (c) Meta Platforms, Inc.
 
 """
 Email Triage Environment (FINAL - CONVERGENCE OPTIMIZED)
-
 ✔ Strong penalties for wrong decisions
 ✔ Reduced partial rewards
 ✔ Clear learning signal
@@ -101,7 +68,7 @@ class EmailTriageEnvironment(Environment):
 
         return EmailObservation(
             email_text=self._current_email,
-            reward=0.01,
+            reward=0.05,
             done=False,
             metadata={"task": task}
         )
@@ -111,9 +78,8 @@ class EmailTriageEnvironment(Environment):
     # =========================
     def _easy_reward(self, action):
         correct = action.label == self._correct_label
-        reward = 0.9 if correct else 0.01
-        #reward = (reward + 1) / 2
-        #reward = max(0.01, min(0.99, reward))
+        reward = 0.85 if correct else 0.15
+        reward = max(0.05, min(0.95, float(reward)))
         return reward, {"task": "easy", "correct": correct}
 
     # =========================
@@ -127,12 +93,12 @@ class EmailTriageEnvironment(Environment):
 
         reward = (0.6 if cls_correct else -0.6) + 0.4 * p_score
         reward = (reward + 1) / 2
-        reward = max(0.01, min(0.99, reward))
+        reward = max(0.05, min(0.95, float(reward)))
 
-        return round(reward, 3), {
+        return round(reward, 4), {
             "task": "medium",
             "classification": cls_correct,
-            "priority_score": round(p_score, 3)
+            "priority_score": round(p_score, 4)
         }
 
     # =========================
@@ -141,15 +107,15 @@ class EmailTriageEnvironment(Environment):
     def _hard_reward(self, action):
 
         cls_correct = action.label == self._correct_label
-        cls_score = 0.4 if cls_correct else 0.01
+        cls_score = 0.4 if cls_correct else 0.05
 
         diff = abs(action.priority - self._correct_priority)
-        p_score = max(0.01, 0.2 * (1 - diff / 4))
+        p_score = max(0.05, 0.2 * (1 - diff / 4))
 
         action_correct = action.action_type == self._correct_action
-        a_score = 0.4 if action_correct else 0.01
+        a_score = 0.4 if action_correct else 0.05
 
-        penalty = 0.01
+        penalty = 0.05
 
         if not cls_correct:
             penalty -= 0.4
@@ -169,18 +135,18 @@ class EmailTriageEnvironment(Environment):
         if self._correct_label == "SPAM" and action.action_type == "escalate":
             penalty -= 0.3
 
-        bonus = 0.01
+        bonus = 0.05
         if cls_correct and action_correct and action.priority == self._correct_priority:
             bonus += 0.3
 
         raw_score = cls_score + p_score + a_score + bonus + penalty
-        reward = math.tanh(raw_score * 1.8)
+        reward = math.tanh(raw_score * 1.2)
         reward = (reward + 1) / 2
-        reward = max(0.01, min(0.99, reward))
+        reward = max(0.05, min(0.95, float(reward)))
 
-        return round(reward, 3), {
+        return round(reward, 4), {
             "task": "hard",
-            "raw_score": round(raw_score, 3)
+            "raw_score": round(raw_score, 4)
         }
 
     # =========================
@@ -193,7 +159,7 @@ class EmailTriageEnvironment(Environment):
         if self._current_email is None:
             return EmailObservation(
                 email_text="No email loaded. Call /reset first.",
-                reward=0.01,
+                reward=0.05,
                 done=True,
             )
 
@@ -205,6 +171,7 @@ class EmailTriageEnvironment(Environment):
 
         else:
             reward, breakdown = self._hard_reward(action)
+        reward = max(0.05, min(0.95, float(reward)))
 
         return EmailObservation(
             email_text=self._current_email,

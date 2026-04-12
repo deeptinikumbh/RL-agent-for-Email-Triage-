@@ -47,12 +47,12 @@ class EmailTriageEnvironment(Environment):
         self._correct_label = None
         self._correct_priority = None
         self._correct_action = None
-        self._task_type = "easy"
+        self._task_type = "easy_classification"
 
     # =========================
     # 🔄 RESET
     # =========================
-    def reset(self, task: str = "easy") -> EmailObservation:
+    def reset(self, task: str = "easy_classification") -> EmailObservation:
         self._state = State(episode_id=str(uuid4()), step_count=0)
 
         self._task_type = task
@@ -80,7 +80,7 @@ class EmailTriageEnvironment(Environment):
         correct = action.label == self._correct_label
         reward = 0.85 if correct else 0.15
         reward = max(0.05, min(0.95, float(reward)))
-        return reward, {"task": "easy", "correct": correct}
+        return reward, {"task": "easy_classification", "correct": correct}
 
     # =========================
     # 🧠 MEDIUM REWARD
@@ -96,7 +96,7 @@ class EmailTriageEnvironment(Environment):
         reward = max(0.05, min(0.95, float(reward)))
 
         return round(reward, 4), {
-            "task": "medium",
+            "task": "medium_priority",
             "classification": cls_correct,
             "priority_score": round(p_score, 4)
         }
@@ -145,7 +145,7 @@ class EmailTriageEnvironment(Environment):
         reward = max(0.05, min(0.95, float(reward)))
 
         return round(reward, 4), {
-            "task": "hard",
+            "task": "hard_action",
             "raw_score": round(raw_score, 4)
         }
 
@@ -163,10 +163,10 @@ class EmailTriageEnvironment(Environment):
                 done=True,
             )
 
-        if self._task_type == "easy":
+        if self._task_type == "easy_classification":
             reward, breakdown = self._easy_reward(action)
 
-        elif self._task_type == "medium":
+        elif self._task_type == "medium_priority":
             reward, breakdown = self._medium_reward(action)
 
         else:
